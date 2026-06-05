@@ -90,7 +90,7 @@ export function Header() {
           <Input
             ref={searchRef}
             type="search"
-            placeholder="Search jobs… (⌘K)"
+            placeholder="Search jobs…"
             value={search}
             onChange={(e) => handleSearch(e.target.value)}
             className="pl-8 pr-4 h-8 text-sm bg-muted/50 border-transparent focus:border-input focus:bg-background"
