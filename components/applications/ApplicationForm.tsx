@@ -3,7 +3,8 @@
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { JobApplication, FollowUp, Interview } from "@/lib/types";
+import { ApplicationFormData, JobApplication, FollowUp, Interview, RecruiterInfo } from "@/lib/types";
+import { applicationSchema } from "@/lib/validations";
 import { generateId, ALL_STATUSES, ALL_JOB_TYPES, ALL_PRIORITIES, ALL_SOURCES, ALL_INTERVIEW_TYPES, STATUS_CONFIG, toISODateString } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import {
   Plus,
   X,
@@ -30,18 +30,26 @@ import {
   Calendar,
   MessageSquare,
   Tag,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
 
-type FormData = Omit<JobApplication, "id" | "createdAt" | "updatedAt">;
+// Keyed by issue path ("jobUrl", "recruiter.email", …)
+type FieldErrors = Record<string, string | undefined>;
+
+const EMPTY_RECRUITER: RecruiterInfo = { name: "", agency: "", email: "", phone: "" };
 
 interface ApplicationFormProps {
   initialData?: JobApplication;
   mode: "create" | "edit";
 }
 
-function getDefaultForm(): FormData {
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return <p className="text-xs text-destructive">{message}</p>;
+}
+
+function getDefaultForm(): ApplicationFormData {
   return {
     jobTitle: "",
     companyName: "",
@@ -52,6 +60,7 @@ function getDefaultForm(): FormData {
     jobUrl: "",
     source: "",
     referralContact: "",
+    recruiter: EMPTY_RECRUITER,
     applicationDate: toISODateString(new Date()),
     applicationMethod: "",
     resumeUsed: "",
@@ -78,10 +87,11 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
   const addApplication = useStore((s) => s.addApplication);
   const updateApplication = useStore((s) => s.updateApplication);
 
-  const [form, setForm] = useState<FormData>(
+  const [form, setForm] = useState<ApplicationFormData>(
     initialData
       ? {
           ...initialData,
+          recruiter: initialData.recruiter ?? EMPTY_RECRUITER,
           applicationDate: toISODateString(initialData.applicationDate),
           statusDate: initialData.statusDate ? toISODateString(initialData.statusDate) : "",
           nextActionDate: initialData.nextActionDate ? toISODateString(initialData.nextActionDate) : "",
@@ -92,9 +102,20 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
   const [tagInput, setTagInput] = useState("");
   const [skillInput, setSkillInput] = useState("");
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors>({});
 
-  const set = useCallback(<K extends keyof FormData>(key: K, value: FormData[K]) => {
+  const set = useCallback(<K extends keyof ApplicationFormData>(key: K, value: ApplicationFormData[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
+  }, []);
+
+  const setRecruiter = useCallback((key: keyof RecruiterInfo, value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      recruiter: { ...(prev.recruiter ?? EMPTY_RECRUITER), [key]: value },
+    }));
+    const errorKey = `recruiter.${key}`;
+    setErrors((prev) => (prev[errorKey] ? { ...prev, [errorKey]: undefined } : prev));
   }, []);
 
   const addTag = () => {
@@ -155,22 +176,36 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.jobTitle.trim() || !form.companyName.trim()) {
-      toast.error("Job title and company name are required");
+
+    // An untouched recruiter block is stored as "no recruiter", not empty strings
+    const recruiter = form.recruiter;
+    const hasRecruiter = recruiter && Object.values(recruiter).some((v) => v?.trim());
+
+    const data: ApplicationFormData = {
+      ...form,
+      recruiter: hasRecruiter ? recruiter : undefined,
+      applicationDate: form.applicationDate
+        ? new Date(form.applicationDate).toISOString()
+        : new Date().toISOString(),
+      statusDate: form.statusDate ? new Date(form.statusDate).toISOString() : undefined,
+      nextActionDate: form.nextActionDate ? new Date(form.nextActionDate).toISOString() : undefined,
+    };
+
+    const result = applicationSchema.safeParse(data);
+    if (!result.success) {
+      const fieldErrors: FieldErrors = {};
+      for (const issue of result.error.issues) {
+        const key = issue.path.join(".");
+        fieldErrors[key] ??= issue.message;
+      }
+      setErrors(fieldErrors);
+      toast.error(result.error.issues[0]?.message ?? "Please fix the highlighted fields");
       return;
     }
+    setErrors({});
 
     setSaving(true);
     try {
-      const data: FormData = {
-        ...form,
-        applicationDate: form.applicationDate
-          ? new Date(form.applicationDate).toISOString()
-          : new Date().toISOString(),
-        statusDate: form.statusDate ? new Date(form.statusDate).toISOString() : undefined,
-        nextActionDate: form.nextActionDate ? new Date(form.nextActionDate).toISOString() : undefined,
-      };
-
       if (mode === "create") {
         const id = addApplication(data);
         toast.success("Application added!");
@@ -224,8 +259,10 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
                     value={form.jobTitle}
                     onChange={(e) => set("jobTitle", e.target.value)}
                     placeholder="e.g. Senior Frontend Engineer"
+                    aria-invalid={!!errors.jobTitle}
                     required
                   />
+                  <FieldError message={errors.jobTitle} />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="companyName" className="text-xs font-medium">
@@ -236,8 +273,10 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
                     value={form.companyName}
                     onChange={(e) => set("companyName", e.target.value)}
                     placeholder="e.g. Stripe, Vercel"
+                    aria-invalid={!!errors.companyName}
                     required
                   />
+                  <FieldError message={errors.companyName} />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="companyWebsite" className="text-xs font-medium">Company Website</Label>
@@ -247,7 +286,9 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
                     value={form.companyWebsite || ""}
                     onChange={(e) => set("companyWebsite", e.target.value)}
                     placeholder="https://company.com"
+                    aria-invalid={!!errors.companyWebsite}
                   />
+                  <FieldError message={errors.companyWebsite} />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="location" className="text-xs font-medium">Location</Label>
@@ -262,7 +303,7 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
                   <Label className="text-xs font-medium">Job Type</Label>
                   <Select
                     value={form.jobType || "Full-time"}
-                    onValueChange={(v) => { if (v) set("jobType", v as FormData["jobType"]); }}
+                    onValueChange={(v) => { if (v) set("jobType", v as ApplicationFormData["jobType"]); }}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -291,8 +332,10 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
                     value={form.jobUrl}
                     onChange={(e) => set("jobUrl", e.target.value)}
                     placeholder="https://company.com/jobs/123"
+                    aria-invalid={!!errors.jobUrl}
                     required
                   />
+                  <FieldError message={errors.jobUrl} />
                 </div>
               </div>
             </CardContent>
@@ -308,7 +351,7 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
                   <Label className="text-xs font-medium">Status</Label>
                   <Select
                     value={form.status}
-                    onValueChange={(v) => { if (v) set("status", v as FormData["status"]); }}
+                    onValueChange={(v) => { if (v) set("status", v as ApplicationFormData["status"]); }}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -324,7 +367,7 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
                   <Label className="text-xs font-medium">Priority</Label>
                   <Select
                     value={form.priority}
-                    onValueChange={(v) => { if (v) set("priority", v as FormData["priority"]); }}
+                    onValueChange={(v) => { if (v) set("priority", v as ApplicationFormData["priority"]); }}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -531,6 +574,58 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
               )}
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Users className="h-4 w-4" /> Recruiter / Agency
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="recruiterName" className="text-xs font-medium">Recruiter Name</Label>
+                  <Input
+                    id="recruiterName"
+                    value={form.recruiter?.name || ""}
+                    onChange={(e) => setRecruiter("name", e.target.value)}
+                    placeholder="e.g. Sarah Chen"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="recruiterAgency" className="text-xs font-medium">Agency / Team</Label>
+                  <Input
+                    id="recruiterAgency"
+                    value={form.recruiter?.agency || ""}
+                    onChange={(e) => setRecruiter("agency", e.target.value)}
+                    placeholder="e.g. TalentWorks, internal recruiting"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="recruiterEmail" className="text-xs font-medium">Email</Label>
+                  <Input
+                    id="recruiterEmail"
+                    type="email"
+                    value={form.recruiter?.email || ""}
+                    onChange={(e) => setRecruiter("email", e.target.value)}
+                    placeholder="recruiter@agency.com"
+                    aria-invalid={!!errors["recruiter.email"]}
+                  />
+                  <FieldError message={errors["recruiter.email"]} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="recruiterPhone" className="text-xs font-medium">Phone</Label>
+                  <Input
+                    id="recruiterPhone"
+                    type="tel"
+                    value={form.recruiter?.phone || ""}
+                    onChange={(e) => setRecruiter("phone", e.target.value)}
+                    placeholder="+1 (555) 000-0000"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* ── TAB 3: Interviews ── */}
@@ -552,7 +647,7 @@ export function ApplicationForm({ initialData, mode }: ApplicationFormProps) {
                   </Button>
                 </div>
               ) : (
-                form.interviewDetails.map((interview, idx) => (
+                form.interviewDetails.map((interview) => (
                   <div key={interview.id} className="rounded-lg border p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <p className="text-sm font-semibold">Round {interview.round}</p>

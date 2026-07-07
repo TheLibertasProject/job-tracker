@@ -47,8 +47,13 @@ import {
   Briefcase,
   FileText,
   Copy,
+  Users,
+  Building2,
+  Mail,
+  Phone,
 } from "lucide-react";
-import { formatDate, formatRelativeDate, getInitials, ALL_STATUSES, STATUS_CONFIG } from "@/lib/utils";
+import { CompanyAvatar } from "@/components/shared/CompanyAvatar";
+import { formatDate, formatRelativeDate, ALL_STATUSES, STATUS_CONFIG } from "@/lib/utils";
 import { toast } from "sonner";
 
 interface ApplicationDetailProps {
@@ -88,7 +93,7 @@ export function ApplicationDetail({ application: app }: ApplicationDetailProps) 
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 page-enter">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start gap-4">
         <Button
@@ -104,9 +109,7 @@ export function ApplicationDetail({ application: app }: ApplicationDetailProps) 
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary text-lg font-bold">
-              {getInitials(app.companyName)}
-            </div>
+            <CompanyAvatar name={app.companyName} className="h-12 w-12 rounded-xl text-lg" />
             <div className="min-w-0">
               <h1 className="text-xl font-bold truncate">{app.jobTitle}</h1>
               <div className="flex items-center gap-2 flex-wrap mt-0.5">
@@ -358,6 +361,49 @@ export function ApplicationDetail({ application: app }: ApplicationDetailProps) 
               </div>
             </CardContent>
           </Card>
+
+          {/* Recruiter / Agency */}
+          {app.recruiter && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Users className="h-4 w-4 text-primary" /> Recruiter
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {app.recruiter.name && (
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <span className="truncate">{app.recruiter.name}</span>
+                  </div>
+                )}
+                {app.recruiter.agency && (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Building2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{app.recruiter.agency}</span>
+                  </div>
+                )}
+                {app.recruiter.email && (
+                  <a
+                    href={`mailto:${app.recruiter.email}`}
+                    className="flex items-center gap-2 text-xs text-primary hover:underline"
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{app.recruiter.email}</span>
+                  </a>
+                )}
+                {app.recruiter.phone && (
+                  <a
+                    href={`tel:${app.recruiter.phone}`}
+                    className="flex items-center gap-2 text-xs text-primary hover:underline"
+                  >
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{app.recruiter.phone}</span>
+                  </a>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Follow-ups */}
           {app.followUpHistory.length > 0 && (

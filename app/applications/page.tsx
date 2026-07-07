@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 import Link from "next/link";
+import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/lib/store";
 import { ApplicationTable } from "@/components/applications/ApplicationTable";
 import { ApplicationCards } from "@/components/applications/ApplicationCards";
@@ -12,6 +13,7 @@ import { CSVImport } from "@/components/applications/CSVImport";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table2,
   LayoutGrid,
@@ -23,13 +25,14 @@ import { exportToCSV } from "@/lib/csv";
 import { selectFilteredApplications } from "@/lib/store";
 
 export default function ApplicationsPage() {
+  const hasHydrated = useStore((s) => s.hasHydrated);
   const viewMode = useStore((s) => s.viewMode);
   const setViewMode = useStore((s) => s.setViewMode);
   const applications = useStore((s) => s.applications);
-  const filtered = useStore(selectFilteredApplications);
+  const filtered = useStore(useShallow(selectFilteredApplications));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 page-enter">
       {/* Handle ?status= from dashboard links — needs Suspense */}
       <Suspense fallback={null}>
         <ApplicationFiltersFromParams />
@@ -39,9 +42,13 @@ export default function ApplicationsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Applications</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {filtered.length} of {applications.length} applications
-          </p>
+          {hasHydrated ? (
+            <p className="text-sm text-muted-foreground mt-0.5">
+              {filtered.length} of {applications.length} applications
+            </p>
+          ) : (
+            <Skeleton className="h-4 w-36 mt-1" />
+          )}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <CSVImport />
@@ -92,9 +99,19 @@ export default function ApplicationsPage() {
       <Separator />
 
       {/* Content */}
-      {viewMode === "table" && <ApplicationTable />}
-      {viewMode === "cards" && <ApplicationCards />}
-      {viewMode === "kanban" && <KanbanBoard />}
+      {!hasHydrated ? (
+        <div className="space-y-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-lg" />
+          ))}
+        </div>
+      ) : (
+        <>
+          {viewMode === "table" && <ApplicationTable />}
+          {viewMode === "cards" && <ApplicationCards />}
+          {viewMode === "kanban" && <KanbanBoard />}
+        </>
+      )}
     </div>
   );
 }

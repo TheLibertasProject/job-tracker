@@ -1,19 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/lib/store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { formatDate } from "@/lib/utils";
 import { CalendarClock, AlertCircle } from "lucide-react";
-import { parseISO, isAfter, startOfDay } from "date-fns";
+import { parseISO, isBefore, startOfDay } from "date-fns";
 
 export function UpcomingActions() {
-  const applications = useStore((s) =>
-    s.applications
-      .filter((a) => a.nextActionDate)
-      .sort((a, b) => (a.nextActionDate || "").localeCompare(b.nextActionDate || ""))
-      .slice(0, 5)
+  const hasHydrated = useStore((s) => s.hasHydrated);
+  const applications = useStore(
+    useShallow((s) =>
+      s.applications
+        .filter((a) => a.nextActionDate)
+        .sort((a, b) => (a.nextActionDate || "").localeCompare(b.nextActionDate || ""))
+        .slice(0, 5)
+    )
   );
 
   const today = startOfDay(new Date());
@@ -27,16 +32,29 @@ export function UpcomingActions() {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {applications.length === 0 ? (
+        {!hasHydrated ? (
+          <div className="space-y-2">
+            {Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className="flex items-start gap-3 p-2.5">
+                <Skeleton className="h-4 w-4 rounded-full" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-32" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : applications.length === 0 ? (
           <p className="text-sm text-muted-foreground py-4 text-center">
             No upcoming actions scheduled
           </p>
         ) : (
           <div className="space-y-2">
             {applications.map((app) => {
+              // Strictly before today — an action due today is not overdue yet
               const isOverdue =
                 app.nextActionDate &&
-                !isAfter(parseISO(app.nextActionDate), today);
+                isBefore(startOfDay(parseISO(app.nextActionDate)), today);
               return (
                 <Link
                   key={app.id}

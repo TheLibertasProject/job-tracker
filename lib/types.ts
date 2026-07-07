@@ -33,6 +33,13 @@ export type InterviewType =
   | "On-site"
   | "Final";
 
+export interface RecruiterInfo {
+  name: string;
+  agency?: string;
+  email?: string;
+  phone?: string;
+}
+
 export interface FollowUp {
   id: string;
   date: string; // ISO string
@@ -61,6 +68,7 @@ export interface JobApplication {
   jobUrl: string;
   source?: JobSource | string;
   referralContact?: string;
+  recruiter?: RecruiterInfo;
 
   // Application Details
   applicationDate: string; // ISO string
@@ -101,8 +109,6 @@ export interface FilterState {
   tags: string[];
   dateFrom?: string;
   dateTo?: string;
-  salaryMin?: string;
-  salaryMax?: string;
 }
 
 export type SortField = "applicationDate" | "companyName" | "jobTitle" | "status" | "priority" | "updatedAt";

@@ -1,27 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useStore } from "@/lib/store";
-import { ApplicationStatus } from "@/lib/types";
-import { StatusBadge } from "@/components/shared/StatusBadge";
+import { useShallow } from "zustand/react/shallow";
+import { useStore, selectFilteredApplications } from "@/lib/store";
 import { PriorityBadge } from "@/components/shared/PriorityBadge";
-import { KANBAN_COLUMNS, STATUS_CONFIG, formatDate, getInitials, cn } from "@/lib/utils";
+import { CompanyAvatar } from "@/components/shared/CompanyAvatar";
+import { KANBAN_COLUMNS, STATUS_CONFIG, formatDate, cn } from "@/lib/utils";
 import { MapPin, Calendar, ChevronRight } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 export function KanbanBoard() {
-  const applications = useStore((s) => s.applications);
-  const search = useStore((s) => s.filters.search);
-
-  const filtered = search
-    ? applications.filter((a) =>
-        [a.jobTitle, a.companyName, a.notes, ...(a.tags || []), ...(a.keySkills || [])]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase()
-          .includes(search.toLowerCase())
-      )
-    : applications;
+  const filtered = useStore(useShallow(selectFilteredApplications));
 
   return (
     <div className="overflow-x-auto pb-4">
@@ -35,14 +24,10 @@ export function KanbanBoard() {
               {/* Column header */}
               <div className="flex items-center justify-between px-3 py-2.5 border-b bg-card rounded-t-xl">
                 <div className="flex items-center gap-2">
-                  <span className={cn("text-xs font-semibold", config.color, config.darkColor)}>
-                    {config.label}
-                  </span>
+                  <span className={cn("h-2 w-2 rounded-full", config.dot)} />
+                  <span className="text-xs font-semibold">{config.label}</span>
                 </div>
-                <span className={cn(
-                  "text-xs font-bold rounded-full px-2 py-0.5",
-                  config.bg, config.color, config.darkBg, config.darkColor
-                )}>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
                   {cards.length}
                 </span>
               </div>
@@ -63,9 +48,7 @@ export function KanbanBoard() {
                         )}>
                           {/* Company & avatar */}
                           <div className="flex items-start gap-2 mb-2">
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary text-xs font-bold">
-                              {getInitials(app.companyName)}
-                            </div>
+                            <CompanyAvatar name={app.companyName} className="h-7 w-7 rounded-lg text-[11px]" />
                             <div className="min-w-0 flex-1">
                               <p className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
                                 {app.companyName}

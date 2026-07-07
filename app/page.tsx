@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function DashboardPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 page-enter">
       {/* Page header */}
       <div className="flex items-center justify-between">
         <div>

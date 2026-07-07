@@ -1,6 +1,5 @@
 "use client";
 
-import { useSyncExternalStore, useCallback } from "react";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { JobApplication, FilterState, SortState, ApplicationStatus, Priority } from "./types";
@@ -11,6 +10,9 @@ interface AppStore {
   filters: FilterState;
   sort: SortState;
   viewMode: "table" | "kanban" | "cards";
+  // False until persist.rehydrate() has run — data views render skeletons
+  // until then so persisted data never flashes as seed data or "not found"
+  hasHydrated: boolean;
 
   // CRUD
   addApplication: (app: Omit<JobApplication, "id" | "createdAt" | "updatedAt">) => string;
@@ -57,6 +59,11 @@ const seedData: JobApplication[] = [
     salaryRange: "$160,000 - $220,000",
     jobUrl: "https://stripe.com/jobs",
     source: "LinkedIn",
+    recruiter: {
+      name: "Sarah Chen",
+      agency: "Stripe Talent Team",
+      email: "sarah.chen@stripe.example",
+    },
     applicationDate: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
     status: "Interview Scheduled",
     statusDate: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
@@ -164,13 +171,14 @@ const seedData: JobApplication[] = [
   },
 ];
 
-const _store = create<AppStore>()(
+export const useStore = create<AppStore>()(
   persist(
     (set, get) => ({
       applications: seedData,
       filters: defaultFilters,
       sort: defaultSort,
       viewMode: "table",
+      hasHydrated: false,
 
       addApplication: (appData) => {
         const id = generateId();
@@ -262,46 +270,25 @@ const _store = create<AppStore>()(
       storage: createJSONStorage(() => localStorage),
       // Prevents SSR/hydration mismatch — client calls rehydrate() after mount
       skipHydration: true,
+      // Filters and hydration status are session state, not user data
+      partialize: (state) => ({
+        applications: state.applications,
+        sort: state.sort,
+        viewMode: state.viewMode,
+      }),
+      onRehydrateStorage: () => () => {
+        useStore.setState({ hasHydrated: true });
+      },
     }
   )
 );
 
-// React's concurrent renderer calls getSnapshot (and getServerSnapshot) multiple times
-// per render and requires identical results each time. Selectors like selectStats and
-// selectFilteredApplications create new objects/arrays on every call, triggering the
-// "infinite loop" error. Cache results keyed on (selector, storeState) so that repeated
-// calls within the same render always return the same reference.
-type SnapshotEntry = { state: AppStore; result: unknown };
-const _snapshotCache = new WeakMap<Function, SnapshotEntry>();
-const _ssrCache = new WeakMap<Function, unknown>();
-
-function _useStore<T>(selector: (state: AppStore) => T): T {
-  const getSnapshot = useCallback(() => {
-    const state = _store.getState();
-    const cached = _snapshotCache.get(selector);
-    if (cached && cached.state === state) return cached.result as T;
-    const result = selector(state);
-    _snapshotCache.set(selector, { state, result });
-    return result;
-  }, [selector]);
-
-  const getServerSnapshot = useCallback(() => {
-    if (!_ssrCache.has(selector)) {
-      _ssrCache.set(selector, selector(_store.getInitialState()));
-    }
-    return _ssrCache.get(selector) as T;
-  }, [selector]);
-
-  return useSyncExternalStore(_store.subscribe, getSnapshot, getServerSnapshot);
-}
-
-export const useStore = Object.assign(_useStore, _store) as typeof _store;
-
-// Selector helpers
+// Selector helpers — these return fresh arrays/objects, so consumers must
+// wrap them in useShallow() to keep useSyncExternalStore snapshots stable.
 export const selectFilteredApplications = (state: AppStore) => {
   const { applications, filters, sort } = state;
 
-  let filtered = applications.filter((app) => {
+  const filtered = applications.filter((app) => {
     const searchLower = filters.search.toLowerCase();
     if (searchLower) {
       const searchable = [
@@ -311,6 +298,8 @@ export const selectFilteredApplications = (state: AppStore) => {
         app.notes,
         app.jobDescription,
         app.coverLetter,
+        app.recruiter?.name,
+        app.recruiter?.agency,
         ...(app.tags || []),
         ...(app.keySkills || []),
       ]
@@ -331,19 +320,13 @@ export const selectFilteredApplications = (state: AppStore) => {
     return true;
   });
 
+  const priorityOrder: Record<Priority, number> = { High: 3, Medium: 2, Low: 1 };
   filtered.sort((a, b) => {
-    let aVal: string | number = a[sort.field] as string;
-    let bVal: string | number = b[sort.field] as string;
-
-    if (sort.field === "priority") {
-      const order: Record<Priority, number> = { High: 3, Medium: 2, Low: 1 };
-      aVal = order[a.priority] || 0;
-      bVal = order[b.priority] || 0;
-    }
-
-    if (aVal < bVal) return sort.direction === "asc" ? -1 : 1;
-    if (aVal > bVal) return sort.direction === "asc" ? 1 : -1;
-    return 0;
+    const cmp =
+      sort.field === "priority"
+        ? priorityOrder[a.priority] - priorityOrder[b.priority]
+        : a[sort.field].localeCompare(b[sort.field]);
+    return sort.direction === "asc" ? cmp : -cmp;
   });
 
   return filtered;

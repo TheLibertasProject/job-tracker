@@ -59,10 +59,10 @@ export function Header() {
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2 shrink-0">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/75 shadow-sm shadow-primary/25">
             <Briefcase className="h-3.5 w-3.5 text-primary-foreground" />
           </div>
-          <span className="hidden font-semibold text-sm sm:block">JobTrack</span>
+          <span className="hidden font-semibold text-sm tracking-tight sm:block">JobTrack</span>
         </Link>
 
         {/* Desktop nav */}
@@ -86,15 +86,18 @@ export function Header() {
 
         {/* Search */}
         <div className="flex-1 max-w-md mx-auto relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
           <Input
             ref={searchRef}
             type="search"
             placeholder="Search jobs…"
             value={search}
             onChange={(e) => handleSearch(e.target.value)}
-            className="pl-8 pr-4 h-8 text-sm bg-muted/50 border-transparent focus:border-input focus:bg-background"
+            className="pl-8.5 pr-4 sm:pr-12 h-8 text-sm rounded-full bg-muted/50 border-transparent transition-colors focus:border-input focus:bg-background"
           />
+          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden h-5 -translate-y-1/2 items-center rounded border bg-background px-1.5 font-mono text-[10px] font-medium text-muted-foreground sm:flex">
+            ⌘K
+          </kbd>
         </div>
 
         {/* Actions */}

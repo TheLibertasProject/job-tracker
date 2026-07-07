@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useShallow } from "zustand/react/shallow";
 import { useStore, selectFilteredApplications } from "@/lib/store";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { PriorityBadge } from "@/components/shared/PriorityBadge";
@@ -25,11 +26,12 @@ import {
   Trash2,
   Search,
 } from "lucide-react";
-import { formatDate, getInitials, cn } from "@/lib/utils";
+import { CompanyAvatar } from "@/components/shared/CompanyAvatar";
+import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
 export function ApplicationCards() {
-  const applications = useStore(selectFilteredApplications);
+  const applications = useStore(useShallow(selectFilteredApplications));
   const deleteApplication = useStore((s) => s.deleteApplication);
   const duplicateApplication = useStore((s) => s.duplicateApplication);
 
@@ -49,24 +51,13 @@ export function ApplicationCards() {
       {applications.map((app) => (
         <div
           key={app.id}
-          className="group relative rounded-xl border bg-card hover:shadow-md transition-all duration-200 overflow-hidden"
+          className="group relative rounded-xl border bg-card transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 hover:border-primary/20"
         >
-          {/* Priority stripe */}
-          <div
-            className={cn(
-              "absolute top-0 left-0 right-0 h-0.5",
-              app.priority === "High" ? "bg-red-500" :
-              app.priority === "Medium" ? "bg-amber-500" : "bg-green-500"
-            )}
-          />
-
           <div className="p-4">
             {/* Header */}
             <div className="flex items-start justify-between gap-2 mb-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary text-sm font-bold">
-                  {getInitials(app.companyName)}
-                </div>
+                <CompanyAvatar name={app.companyName} className="h-9 w-9 rounded-xl text-sm" />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold truncate max-w-[130px] group-hover:text-primary transition-colors">
                     {app.companyName}

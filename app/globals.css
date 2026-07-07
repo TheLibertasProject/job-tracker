@@ -127,9 +127,34 @@
   html {
     @apply font-sans;
   }
+  ::selection {
+    @apply bg-primary/15;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
 }
 
 @layer utilities {
+  /* Soft rise applied to each page's root container. Transform-only on
+     purpose: if an environment never ticks the animation, content must
+     degrade to "slightly offset", never to invisible. */
+  .page-enter {
+    animation: page-enter 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes page-enter {
+    from {
+      transform: translateY(6px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .page-enter {
+      animation: none;
+    }
+  }
+
   .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: oklch(0.70 0.02 264) transparent;

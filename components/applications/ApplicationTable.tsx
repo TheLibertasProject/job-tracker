@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useShallow } from "zustand/react/shallow";
 import { useStore, selectFilteredApplications } from "@/lib/store";
 import { JobApplication, ApplicationStatus, SortField } from "@/lib/types";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -36,7 +37,8 @@ import {
   Search,
   Briefcase,
 } from "lucide-react";
-import { formatDate, getInitials, ALL_STATUSES, STATUS_CONFIG, cn } from "@/lib/utils";
+import { CompanyAvatar } from "@/components/shared/CompanyAvatar";
+import { formatDate, ALL_STATUSES, STATUS_CONFIG, cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 interface ColumnHeader {
@@ -54,7 +56,7 @@ const COLUMNS: ColumnHeader[] = [
 
 export function ApplicationTable() {
   const router = useRouter();
-  const applications = useStore(selectFilteredApplications);
+  const applications = useStore(useShallow(selectFilteredApplications));
   const sort = useStore((s) => s.sort);
   const setSort = useStore((s) => s.setSort);
   const deleteApplication = useStore((s) => s.deleteApplication);
@@ -155,7 +157,7 @@ export function ApplicationTable() {
       )}
 
       {/* Table */}
-      <div className="rounded-lg border bg-card overflow-hidden">
+      <div className="rounded-xl border bg-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -174,7 +176,7 @@ export function ApplicationTable() {
                   >
                     <button
                       onClick={() => handleSort(col.key)}
-                      className="flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+                      className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
                     >
                       {col.label}
                       <SortIcon field={col.key} />
@@ -182,10 +184,10 @@ export function ApplicationTable() {
                   </th>
                 ))}
                 <th className="hidden lg:table-cell px-3 py-2.5 text-left">
-                  <span className="text-xs font-semibold text-muted-foreground">Location</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Location</span>
                 </th>
                 <th className="hidden xl:table-cell px-3 py-2.5 text-left">
-                  <span className="text-xs font-semibold text-muted-foreground">Salary</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Salary</span>
                 </th>
                 <th className="w-10 px-3 py-2.5" />
               </tr>
@@ -244,9 +246,7 @@ function ApplicationRow({
 
       <td className="px-3 py-3" onClick={onClick}>
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary text-xs font-bold">
-            {getInitials(app.companyName)}
-          </div>
+          <CompanyAvatar name={app.companyName} className="h-8 w-8 rounded-lg text-xs" />
           <div className="min-w-0">
             <p className="font-medium text-sm truncate max-w-[180px] group-hover:text-primary transition-colors">
               {app.jobTitle}

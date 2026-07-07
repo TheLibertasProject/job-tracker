@@ -8,6 +8,9 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function generateId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
@@ -31,79 +34,62 @@ export function toISODateString(date: Date | string | undefined): string {
   return format(date, "yyyy-MM-dd");
 }
 
+// `dot` is the saturated identity swatch (funnel bars, kanban headers, badge
+// dots); `badge` is the soft tint pill. Labels always accompany the color so
+// identity is never carried by hue alone.
 export const STATUS_CONFIG: Record<
   ApplicationStatus,
-  { label: string; color: string; bg: string; darkColor: string; darkBg: string }
+  { label: string; dot: string; badge: string }
 > = {
   Applied: {
     label: "Applied",
-    color: "text-blue-700",
-    bg: "bg-blue-50 border-blue-200",
-    darkColor: "dark:text-blue-300",
-    darkBg: "dark:bg-blue-900/20 dark:border-blue-800",
+    dot: "bg-blue-500",
+    badge: "bg-blue-500/10 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
   },
   Screening: {
     label: "Screening",
-    color: "text-purple-700",
-    bg: "bg-purple-50 border-purple-200",
-    darkColor: "dark:text-purple-300",
-    darkBg: "dark:bg-purple-900/20 dark:border-purple-800",
+    dot: "bg-purple-500",
+    badge: "bg-purple-500/10 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300",
   },
   "Interview Scheduled": {
     label: "Interview Scheduled",
-    color: "text-indigo-700",
-    bg: "bg-indigo-50 border-indigo-200",
-    darkColor: "dark:text-indigo-300",
-    darkBg: "dark:bg-indigo-900/20 dark:border-indigo-800",
+    dot: "bg-indigo-500",
+    badge: "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
   },
   Interviewed: {
     label: "Interviewed",
-    color: "text-cyan-700",
-    bg: "bg-cyan-50 border-cyan-200",
-    darkColor: "dark:text-cyan-300",
-    darkBg: "dark:bg-cyan-900/20 dark:border-cyan-800",
+    dot: "bg-cyan-500",
+    badge: "bg-cyan-500/10 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300",
   },
   "Offer Received": {
     label: "Offer Received",
-    color: "text-amber-700",
-    bg: "bg-amber-50 border-amber-200",
-    darkColor: "dark:text-amber-300",
-    darkBg: "dark:bg-amber-900/20 dark:border-amber-800",
+    dot: "bg-amber-500",
+    badge: "bg-amber-500/10 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
   },
   "Offer Accepted": {
     label: "Offer Accepted",
-    color: "text-green-700",
-    bg: "bg-green-50 border-green-200",
-    darkColor: "dark:text-green-300",
-    darkBg: "dark:bg-green-900/20 dark:border-green-800",
+    dot: "bg-emerald-500",
+    badge: "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
   },
   "Offer Declined": {
     label: "Offer Declined",
-    color: "text-orange-700",
-    bg: "bg-orange-50 border-orange-200",
-    darkColor: "dark:text-orange-300",
-    darkBg: "dark:bg-orange-900/20 dark:border-orange-800",
+    dot: "bg-orange-500",
+    badge: "bg-orange-500/10 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300",
   },
   Rejected: {
     label: "Rejected",
-    color: "text-red-700",
-    bg: "bg-red-50 border-red-200",
-    darkColor: "dark:text-red-300",
-    darkBg: "dark:bg-red-900/20 dark:border-red-800",
+    dot: "bg-red-500",
+    badge: "bg-red-500/10 text-red-700 dark:bg-red-500/15 dark:text-red-300",
   },
   Withdrawn: {
     label: "Withdrawn",
-    color: "text-gray-700",
-    bg: "bg-gray-50 border-gray-200",
-    darkColor: "dark:text-gray-300",
-    darkBg: "dark:bg-gray-900/20 dark:border-gray-700",
+    dot: "bg-gray-400",
+    badge: "bg-gray-500/10 text-gray-600 dark:bg-gray-500/15 dark:text-gray-400",
   },
   Archived: {
     label: "Archived",
-    color: "text-slate-600",
-    bg: "bg-slate-50 border-slate-200",
-    darkColor: "dark:text-slate-400",
-    darkBg: "dark:bg-slate-900/20 dark:border-slate-700",
+    dot: "bg-slate-400",
+    badge: "bg-slate-500/10 text-slate-600 dark:bg-slate-500/15 dark:text-slate-400",
   },
 };
 
@@ -152,10 +138,21 @@ export function getInitials(name: string): string {
     .toUpperCase();
 }
 
-export function debounce<T extends (...args: unknown[]) => unknown>(fn: T, delay: number): T {
-  let timer: ReturnType<typeof setTimeout>;
-  return ((...args: unknown[]) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), delay);
-  }) as T;
+// Soft tints for company avatars — deterministic per name so a company keeps
+// its color everywhere it appears
+const AVATAR_TINTS = [
+  "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+  "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400",
+  "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+  "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
+  "bg-teal-500/10 text-teal-600 dark:text-teal-400",
+];
+
+export function getAvatarTint(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  return AVATAR_TINTS[Math.abs(hash) % AVATAR_TINTS.length];
 }

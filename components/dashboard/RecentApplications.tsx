@@ -1,19 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/lib/store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { PriorityBadge } from "@/components/shared/PriorityBadge";
-import { formatRelativeDate, getInitials } from "@/lib/utils";
+import { CompanyAvatar } from "@/components/shared/CompanyAvatar";
+import { formatRelativeDate } from "@/lib/utils";
 import { ArrowRight } from "lucide-react";
 
 export function RecentApplications() {
-  const applications = useStore((s) =>
-    [...s.applications]
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, 8)
+  const hasHydrated = useStore((s) => s.hasHydrated);
+  const applications = useStore(
+    useShallow((s) =>
+      [...s.applications]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, 8)
+    )
   );
 
   return (
@@ -31,7 +37,19 @@ export function RecentApplications() {
         </Button>
       </CardHeader>
       <CardContent className="p-0">
-        {applications.length === 0 ? (
+        {!hasHydrated ? (
+          <div className="divide-y">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex items-center gap-3 px-4 py-3">
+                <Skeleton className="h-8 w-8 rounded-lg" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-40" />
+                  <Skeleton className="h-3 w-28" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : applications.length === 0 ? (
           <div className="px-6 py-8 text-center">
             <p className="text-sm text-muted-foreground">No applications yet.</p>
             <Button
@@ -52,9 +70,7 @@ export function RecentApplications() {
                 className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors group"
               >
                 {/* Avatar */}
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary text-xs font-bold">
-                  {getInitials(app.companyName)}
-                </div>
+                <CompanyAvatar name={app.companyName} className="h-8 w-8 rounded-lg text-xs" />
 
                 {/* Info */}
                 <div className="min-w-0 flex-1">

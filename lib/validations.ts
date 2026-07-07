@@ -15,16 +15,24 @@ export const interviewSchema = z.object({
   notes: z.string(),
 });
 
+export const recruiterSchema = z.object({
+  name: z.string().max(200),
+  agency: z.string().max(200).optional().or(z.literal("")),
+  email: z.email("Recruiter email must be a valid email").optional().or(z.literal("")),
+  phone: z.string().max(50).optional().or(z.literal("")),
+});
+
 export const applicationSchema = z.object({
   jobTitle: z.string().min(1, "Job title is required").max(200),
   companyName: z.string().min(1, "Company name is required").max(200),
-  companyWebsite: z.string().url("Must be a valid URL").optional().or(z.literal("")),
+  companyWebsite: z.url("Must be a valid URL").optional().or(z.literal("")),
   location: z.string().max(200).optional().or(z.literal("")),
   jobType: z.enum(["Full-time", "Part-time", "Contract", "Freelance", "Internship", "Other"]).optional(),
   salaryRange: z.string().max(100).optional().or(z.literal("")),
-  jobUrl: z.string().url("Must be a valid URL").min(1, "Job URL is required"),
+  jobUrl: z.url("Job URL must be a valid URL"),
   source: z.string().optional().or(z.literal("")),
   referralContact: z.string().optional().or(z.literal("")),
+  recruiter: recruiterSchema.optional(),
 
   applicationDate: z.string().min(1, "Application date is required"),
   applicationMethod: z.string().optional().or(z.literal("")),

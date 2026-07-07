@@ -1,5 +1,5 @@
-import { JobApplication } from "./types";
-import { generateId } from "./utils";
+import { ApplicationFormData, JobApplication } from "./types";
+import { ALL_STATUSES, ALL_PRIORITIES, ALL_JOB_TYPES } from "./utils";
 
 const CSV_HEADERS = [
   "jobTitle",
@@ -11,6 +11,10 @@ const CSV_HEADERS = [
   "jobUrl",
   "source",
   "referralContact",
+  "recruiterName",
+  "recruiterAgency",
+  "recruiterEmail",
+  "recruiterPhone",
   "applicationDate",
   "applicationMethod",
   "resumeUsed",
@@ -29,7 +33,7 @@ const CSV_HEADERS = [
 function escapeCsvValue(value: string | undefined | null): string {
   if (value === undefined || value === null) return "";
   const str = String(value);
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+  if (str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
@@ -49,6 +53,10 @@ export function exportToCSV(applications: JobApplication[]): void {
         app.jobUrl,
         app.source || "",
         app.referralContact || "",
+        app.recruiter?.name || "",
+        app.recruiter?.agency || "",
+        app.recruiter?.email || "",
+        app.recruiter?.phone || "",
         app.applicationDate ? app.applicationDate.split("T")[0] : "",
         app.applicationMethod || "",
         app.resumeUsed || "",
@@ -68,7 +76,8 @@ export function exportToCSV(applications: JobApplication[]): void {
     ),
   ];
 
-  const csvContent = rows.join("\n");
+  // BOM so Excel detects UTF-8
+  const csvContent = "\uFEFF" + rows.join("\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const link = document.createElement("a");
   const url = URL.createObjectURL(blob);
@@ -83,52 +92,68 @@ export function exportToCSV(applications: JobApplication[]): void {
   URL.revokeObjectURL(url);
 }
 
-export function parseCSV(csvText: string): Omit<JobApplication, "id" | "createdAt" | "updatedAt">[] {
-  const lines = csvText.trim().split("\n");
-  if (lines.length < 2) return [];
+function toISOOrUndefined(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
 
-  const headers = parseCSVLine(lines[0]);
-  const applications: Omit<JobApplication, "id" | "createdAt" | "updatedAt">[] = [];
+function pickEnum<T extends string>(
+  value: string | undefined,
+  allowed: readonly T[]
+): T | undefined {
+  return value && (allowed as readonly string[]).includes(value) ? (value as T) : undefined;
+}
 
-  for (let i = 1; i < lines.length; i++) {
-    const values = parseCSVLine(lines[i]);
-    if (values.length === 0 || values.every((v) => !v)) continue;
+export function parseCSV(csvText: string): ApplicationFormData[] {
+  const rows = parseCSVRows(csvText.replace(/^\uFEFF/, ""));
+  if (rows.length < 2) return [];
+
+  const headers = rows[0].map((h) => h.trim());
+  const applications: ApplicationFormData[] = [];
+
+  for (const values of rows.slice(1)) {
+    if (values.every((v) => !v.trim())) continue;
 
     const row: Record<string, string> = {};
     headers.forEach((h, idx) => {
-      row[h.trim()] = values[idx]?.trim() || "";
+      row[h] = values[idx]?.trim() || "";
     });
 
-    const now = new Date().toISOString();
     applications.push({
       jobTitle: row.jobTitle || "Unknown Position",
       companyName: row.companyName || "Unknown Company",
       companyWebsite: row.companyWebsite || undefined,
       location: row.location || undefined,
-      jobType: (row.jobType as JobApplication["jobType"]) || undefined,
+      jobType: pickEnum(row.jobType, ALL_JOB_TYPES),
       salaryRange: row.salaryRange || undefined,
-      jobUrl: row.jobUrl || "https://example.com",
+      jobUrl: row.jobUrl || "",
       source: row.source || undefined,
       referralContact: row.referralContact || undefined,
-      applicationDate: row.applicationDate
-        ? new Date(row.applicationDate).toISOString()
-        : now,
+      recruiter:
+        row.recruiterName || row.recruiterAgency || row.recruiterEmail || row.recruiterPhone
+          ? {
+              name: row.recruiterName || "",
+              agency: row.recruiterAgency || undefined,
+              email: row.recruiterEmail || undefined,
+              phone: row.recruiterPhone || undefined,
+            }
+          : undefined,
+      applicationDate: toISOOrUndefined(row.applicationDate) ?? new Date().toISOString(),
       applicationMethod: row.applicationMethod || undefined,
       resumeUsed: row.resumeUsed || undefined,
       coverLetter: undefined,
       attachments: [],
-      status: (row.status as JobApplication["status"]) || "Applied",
-      statusDate: row.statusDate ? new Date(row.statusDate).toISOString() : undefined,
-      nextActionDate: row.nextActionDate
-        ? new Date(row.nextActionDate).toISOString()
-        : undefined,
+      status: pickEnum(row.status, ALL_STATUSES) ?? "Applied",
+      statusDate: toISOOrUndefined(row.statusDate),
+      nextActionDate: toISOOrUndefined(row.nextActionDate),
       followUpHistory: [],
       interviewDetails: [],
       jobDescription: undefined,
       keySkills: row.keySkills ? row.keySkills.split(";").filter(Boolean) : [],
       notes: row.notes || undefined,
       tags: row.tags ? row.tags.split(";").filter(Boolean) : [],
-      priority: (row.priority as JobApplication["priority"]) || "Medium",
+      priority: pickEnum(row.priority, ALL_PRIORITIES) ?? "Medium",
       referenceNumber: row.referenceNumber || undefined,
       contactPerson: row.contactPerson || undefined,
       outcomeReason: row.outcomeReason || undefined,
@@ -138,27 +163,46 @@ export function parseCSV(csvText: string): Omit<JobApplication, "id" | "createdA
   return applications;
 }
 
-function parseCSVLine(line: string): string[] {
-  const result: string[] = [];
-  let current = "";
+// RFC 4180-style parser: quoted fields may contain commas, escaped quotes
+// ("") and line breaks, so the text cannot simply be split on newlines.
+function parseCSVRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
   let inQuotes = false;
 
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (char === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i++;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (inQuotes) {
+      if (char === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
       } else {
-        inQuotes = !inQuotes;
+        field += char;
       }
-    } else if (char === "," && !inQuotes) {
-      result.push(current);
-      current = "";
+    } else if (char === '"') {
+      inQuotes = true;
+    } else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      field = "";
+      rows.push(row);
+      row = [];
     } else {
-      current += char;
+      field += char;
     }
   }
-  result.push(current);
-  return result;
+  if (field !== "" || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows.filter((r) => r.some((v) => v.trim() !== ""));
 }
